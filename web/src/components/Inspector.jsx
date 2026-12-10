@@ -20,7 +20,7 @@ import { toast } from "sonner";
 
 const pct = (v) => Math.round(v * 100) + "%";
 const sec = (v) => v.toFixed(1) + "s";
-const FONTS = ["Montserrat", "Poppins", "Inter", "Anton", "Bebas Neue", "Bangers", "Archivo Black"].map((f) => [f, f]);
+const FONTS = ["Montserrat", "Poppins", "Inter", "TikTok Sans", "Anton", "Bebas Neue", "Bangers", "Archivo Black", "Instrument Serif", "Fraunces"].map((f) => [f, f]);
 
 // Re-render with the playhead (throttled) so keyframed values follow it.
 function usePlayhead() {

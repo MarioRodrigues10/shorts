@@ -520,10 +520,154 @@ function wrapText(ctx, text, maxW) {
   return lines;
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Rich text (text reels): *emphasis* runs with their own size and colour ("Never *apologize* for"), and
+// arched lines (style.curve: degrees of arc a line spans, + bends like a rainbow, - like a smile).
+// Plain text without a curve keeps the simple path below, so older projects render exactly as before.
+// ---------------------------------------------------------------------------------------------------
+export const hasRich = (c) => !c.shape && (String(c.text).includes("*") || !!c.style?.curve);
+
+function richParas(text) { // paragraphs -> words -> parts {t, e}; '*' toggles emphasis, even mid-word
+  let e = false;
+  return String(text).split("\n").map((para) => {
+    const words = [];
+    for (const raw of para.split(/\s+/)) {
+      if (!raw) continue;
+      const parts = []; let cur = "";
+      for (const ch of raw) {
+        if (ch === "*") { if (cur) parts.push({ t: cur, e }); cur = ""; e = !e; } else cur += ch;
+      }
+      if (cur) parts.push({ t: cur, e });
+      if (parts.length) words.push(parts);
+    }
+    return words;
+  });
+}
+
+function richLayout(ctx, c, W) {
+  const s = c.style;
+  const base = s.size, big = s.size * (s.emphScale || 1);
+  const sizeOf = (e) => (e ? big : base);
+  const up = (t) => (s.uppercase ? t.toUpperCase() : t);
+  const wOf = (p) => { setFont(ctx, s, sizeOf(p.e)); return textW(ctx, up(p.t), s, sizeOf(p.e)); };
+  setFont(ctx, s, base);
+  const space = ctx.measureText(" ").width;
+  const maxW = W * (s.maxWidth || 0.86);
+  const lines = [];
+  for (const words of richParas(c.text)) {
+    let cur = [], cw = 0;
+    const push = () => { lines.push({ words: cur, w: cw }); cur = []; cw = 0; };
+    for (const parts of words) {
+      const ps = parts.map((p) => ({ t: up(p.t), e: p.e, w: wOf(p), size: sizeOf(p.e) }));
+      const ww = ps.reduce((a, p) => a + p.w, 0);
+      if (cur.length && cw + space + ww > maxW) push();
+      cw += (cur.length ? space : 0) + ww;
+      cur.push(ps);
+    }
+    push();
+  }
+  // place parts: x from the line's left edge, line height from its biggest part
+  const lh = s.lineHeight || 1.25;
+  for (const ln of lines) {
+    let x = 0; ln.parts = []; ln.size = base;
+    ln.words.forEach((ps, i) => {
+      if (i) x += space;
+      for (const p of ps) { ln.parts.push({ ...p, x }); x += p.w; ln.size = Math.max(ln.size, p.size); }
+    });
+    ln.h = ln.size * lh;
+  }
+  const height = lines.reduce((a, l) => a + l.h, 0);
+  return { lines, width: Math.max(10, ...lines.map((l) => l.w)), height };
+}
+
+function drawRichText(ctx, L, c, pin, pout, scale, v) {
+  const { W, H } = L;
+  const s = c.style;
+  ctx.save();
+  const lay = richLayout(ctx, c, W);
+  const cx = v.x * W, cy = v.y * H;
+  ctx.translate(cx, cy);
+  if (v.rot) ctx.rotate(v.rot * Math.PI / 180);
+  let alpha = 1, sc = v.sc, dy = 0;
+  if (c.anim === "pop") sc *= 0.7 + 0.3 * easeOutBack(pin);
+  if (c.anim === "fade") alpha *= easeOutCubic(pin);
+  if (c.anim === "slide") { alpha *= easeOutCubic(pin); dy = 60 * (1 - easeOutCubic(pin)); }
+  if (c.animOut === "fade") alpha *= easeOutCubic(pout);
+  if (c.animOut === "pop") { alpha *= easeOutCubic(pout); sc *= 0.8 + 0.2 * pout; }
+  ctx.globalAlpha = clamp(alpha * v.op, 0, 1);
+  ctx.translate(0, dy);
+  ctx.scale(sc, sc);
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+  let budget = c.anim === "typewriter" && pin < 1
+    ? Math.ceil(lay.lines.reduce((a, l) => a + l.parts.reduce((b, p) => b + p.t.length, 0), 0) * pin) : Infinity;
+  const curve = (s.curve || 0) * Math.PI / 180;            // radians of arc across the widest line
+  const R = curve ? lay.width / Math.abs(curve) : 0;
+  const sag = curve ? R * (1 - Math.cos(Math.abs(curve) / 2)) : 0;
+  const glyphs = [];                                         // {t, size, e, x, y, rot}
+  let top = -lay.height / 2 + (curve > 0 ? sag / 2 : curve < 0 ? -sag / 2 : 0);
+  for (const ln of lay.lines) {
+    const base = top + ln.h / 2 + ln.size * 0.36;            // alphabetic baseline, optically centred in the line
+    const left = -ln.w / 2;
+    for (const p of ln.parts) {
+      if (budget <= 0) break;
+      const t = p.t.slice(0, budget); budget -= t.length;
+      if (!curve) { glyphs.push({ t, size: p.size, e: p.e, x: left + p.x, y: base, rot: 0, w: p.w }); continue; }
+      setFont(ctx, s, p.size);
+      const tr = tracking(s, p.size);
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+      let x = left + p.x;
+      for (const ch of t) {
+        const cw = ctx.measureText(ch).width;
+        const mid = x + cw / 2, th = mid / R;              // arc position of the glyph's centre
+        const gx = R * Math.sin(th), gy = R * (1 - Math.cos(th)) * (curve > 0 ? 1 : -1);
+        glyphs.push({ t: ch, size: p.size, e: p.e, x: gx, y: base + gy, rot: curve > 0 ? th : -th, w: cw, centred: true });
+        x += cw + tr;
+      }
+    }
+    if (s.bg && !curve) {
+      ctx.fillStyle = s.bg;
+      const pad = s.size * 0.32;
+      roundRect(ctx, left - pad, top + 2, ln.w + pad * 2, ln.h - 4, s.size * 0.25);
+      ctx.fill();
+    }
+    top += ln.h;
+  }
+  const put = (g, fn) => {
+    ctx.save();
+    setFont(ctx, s, g.size);
+    if (g.centred && "letterSpacing" in ctx) ctx.letterSpacing = "0px";
+    ctx.translate(g.x, g.y);
+    if (g.rot) ctx.rotate(g.rot);
+    fn(g.centred ? -g.w / 2 : 0);
+    ctx.restore();
+  };
+  if (s.stroke > 0 || s.shadow > 0) {
+    for (const g of glyphs) put(g, (x0) => {
+      ctx.shadowColor = s.shadowColor || "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = (s.shadow || 0) * scale;
+      ctx.shadowOffsetY = s.glow ? 0 : (s.shadow || 0) * 0.2 * scale;
+      if (s.stroke > 0) { ctx.strokeStyle = s.strokeColor; ctx.lineWidth = s.stroke * 2; ctx.strokeText(g.t, x0, 0); }
+      else { ctx.fillStyle = s.color; ctx.fillText(g.t, x0, 0); }
+    });
+  }
+  for (const g of glyphs) put(g, (x0) => {
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = g.e ? (s.emphColor || s.color) : s.color;
+    ctx.fillText(g.t, x0, 0);
+  });
+  ctx.restore();
+  const k = v.sc, bw = lay.width + 20, bh = lay.height + sag + 12;
+  return { x: cx - bw / 2 * k, y: cy - bh / 2 * k, w: bw * k, h: bh * k };
+}
+
 // Text clip. Returns its bounding box (canvas units).
 export function drawText(ctx, L, c, pin, pout, scale, v) {
   v = v || { x: c.x ?? 0.5, y: c.y ?? 0.3, sc: 1, op: c.opacity ?? 1, rot: c.rotate || 0 };
   if (c.shape) return drawShape(ctx, L, c, pin, pout, v);
+  if (hasRich(c)) return drawRichText(ctx, L, c, pin, pout, scale, v);
   const { W, H } = L;
   const s = c.style;
   let text = s.uppercase ? c.text.toUpperCase() : c.text;
@@ -564,7 +708,7 @@ export function drawText(ctx, L, c, pin, pout, scale, v) {
     if (s.stroke > 0 || s.shadow > 0) {
       ctx.shadowColor = s.shadowColor || "rgba(0,0,0,0.6)";
       ctx.shadowBlur = (s.shadow || 0) * scale;
-      ctx.shadowOffsetY = (s.shadow || 0) * 0.2 * scale;
+      ctx.shadowOffsetY = s.glow ? 0 : (s.shadow || 0) * 0.2 * scale;
       if (s.stroke > 0) { ctx.strokeStyle = s.strokeColor; ctx.lineWidth = s.stroke * 2; ctx.strokeText(ln, tx, y); }
       else { ctx.fillStyle = s.color; ctx.fillText(ln, tx, y); }
       ctx.shadowColor = "transparent";

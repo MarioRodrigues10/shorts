@@ -19,7 +19,13 @@ jobs:
         working-directory: web
         run: bun run build
       - name: Python compiles
-        run: python3 -m py_compile server.py transcribe.py breaths.py vision.py shorts docs/mascot/build.py scripts/demo/*.py .claude/skills/shorts-edit/scripts/*.py && bash -n .claude/skills/shorts-edit/scripts/instance.sh
+        run: python3 -m py_compile server.py transcribe.py breaths.py vision.py shorts docs/mascot/build.py scripts/demo/*.py .claude/skills/shorts-edit/scripts/*.py .claude/skills/shorts-setup/scripts/*.py .claude/skills/shorts-reels/scripts/*.py .claude/skills/shorts-schedule/scripts/*.py && bash -n .claude/skills/shorts-edit/scripts/instance.sh
+      - name: Workspace setup and shorts-flow work
+        run: |
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/cfg"
+          python3 .claude/skills/shorts-setup/scripts/setup_workspace.py "$RUNNER_TEMP/ws" --timezone UTC --no-link
+          test -d "$RUNNER_TEMP/ws/Ready/Scheduled" && test -f "$RUNNER_TEMP/ws/README.md"
+          python3 .claude/skills/shorts-setup/scripts/flow.py status
       - name: No media, user data or local paths in the repo
         run: scripts/check-no-data.sh
 

@@ -68,6 +68,8 @@ $fonts = @{
   "Bangers-Regular.ttf" = "$g/bangers/Bangers-Regular.ttf"; "ArchivoBlack-Regular.ttf" = "$g/archivoblack/ArchivoBlack-Regular.ttf"
   "Poppins-Black.ttf" = "$g/poppins/Poppins-Black.ttf"; "Poppins-ExtraBold.ttf" = "$g/poppins/Poppins-ExtraBold.ttf"
   "Montserrat.ttf" = "$g/montserrat/Montserrat%5Bwght%5D.ttf"; "Inter.ttf" = "$g/inter/Inter%5Bopsz,wght%5D.ttf"
+  "InstrumentSerif-Regular.ttf" = "$g/instrumentserif/InstrumentSerif-Regular.ttf"; "InstrumentSerif-Italic.ttf" = "$g/instrumentserif/InstrumentSerif-Italic.ttf"
+  "Fraunces.ttf" = "$g/fraunces/Fraunces%5BSOFT,WONK,opsz,wght%5D.ttf"; "TikTokSans.ttf" = "$g/tiktoksans/TikTokSans%5Bopsz,slnt,wdth,wght%5D.ttf"
 }
 foreach ($f in $fonts.Keys) {
   if (-not (Test-Path "static\fonts\$f")) {

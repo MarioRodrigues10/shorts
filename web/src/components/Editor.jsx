@@ -19,8 +19,9 @@ import { Resizer } from "./ui/index.jsx";
 import { usePanelSize } from "../lib/theme.js";
 
 async function loadFonts() {
-  const fams = ["Montserrat", "Poppins", "Anton", "Bebas Neue", "Bangers", "Archivo Black", "Inter"];
-  await Promise.all(fams.flatMap((f) => [400, 600, 800, 900].map((w) => document.fonts.load(`${w} 40px "${f}"`).catch(() => {}))));
+  const fams = ["Montserrat", "Poppins", "Anton", "Bebas Neue", "Bangers", "Archivo Black", "Inter", "TikTok Sans", "Instrument Serif", "Fraunces"];
+  await Promise.all(fams.flatMap((f) => [400, 500, 600, 700, 800, 900].map((w) => document.fonts.load(`${w} 40px "${f}"`).catch(() => {}))));
+  await document.fonts.load('italic 400 40px "Instrument Serif"').catch(() => {});
   await document.fonts.load('40px "Noto Color Emoji"').catch(() => {});
   clearLayoutCache();
 }

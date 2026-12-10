@@ -78,9 +78,50 @@ Thumbnails take two steps. First it scores every half-second of your video for o
 
 <br>
 
-- The skill lives in [`.claude/skills/shorts-edit`](.claude/skills/shorts-edit/SKILL.md). Claude Code loads it automatically in this folder. To use it from anywhere: `ln -s "$PWD/.claude/skills/shorts-edit" ~/.claude/skills/`.
+- The skill lives in [`.claude/skills/shorts-edit`](.claude/skills/shorts-edit/SKILL.md). Claude Code loads it automatically in this folder. To use it from anywhere: `ln -s "$PWD/.claude/skills/shorts-edit" ~/.claude/skills/` (and the same for `shorts-setup`, `shorts-reels` and `shorts-schedule`).
 - Exports are driven in a headless browser: `python3 -m pip install playwright pillow && python3 -m playwright install firefox`.
-- Each step is a plain script you can run yourself: `breathmap.py` (breaths vs *sh*/*ch*/*s*), `cutplan.py` (cut plan), `joints.py` (ear check), `shortslib.py` (build the project), `export.py`, `verify.py` (words, breaths, loudness), `listen.py` (the ears), `srt.py` (subtitles), `graphics.py` (video cards, scorecards, stamps, page proof, title cards), `ui.py` + `uicheck.py` (explainer graphics from one design system, and a check before export), `thumbnail.py` + `restore.py` (thumbnails and face polish) and `fingerprint.py` (style numbers). The research behind the long-form and thumbnail choices is in [`references/`](.claude/skills/shorts-edit/references). The full playbook is in [`SKILL.md`](.claude/skills/shorts-edit/SKILL.md), and the editing sources behind every number are in [`references/style.md`](.claude/skills/shorts-edit/references/style.md).
+- Each step is a plain script you can run yourself: `breathmap.py` (breaths vs *sh*/*ch*/*s*), `cutplan.py` (cut plan), `joints.py` (ear check), `shortslib.py` (build the project), `export.py`, `verify.py` (words, breaths, loudness), `listen.py` (the ears), `srt.py` (subtitles), `reellib.py` (reels with no transcript: footage, timed cards, text and a song as an editable project), `graphics.py` (video cards, scorecards, stamps, page proof, title cards), `ui.py` + `uicheck.py` (explainer graphics from one design system, and a check before export), `thumbnail.py` + `restore.py` (thumbnails and face polish) and `fingerprint.py` (style numbers). The research behind the long-form and thumbnail choices is in [`references/`](.claude/skills/shorts-edit/references). The full playbook is in [`SKILL.md`](.claude/skills/shorts-edit/SKILL.md), and the editing sources behind every number are in [`references/style.md`](.claude/skills/shorts-edit/references/style.md).
+
+</details>
+
+## Or let Claude run the whole channel
+
+<img src="docs/mascot/shorty-ears.svg" alt="Shorty" width="110" align="right">
+
+Editing one video is half of it. The other half is the folders, the reels you make every week, and getting them posted. Three more Claude Code skills turn that into one flow, with Shorts as the editor in the middle:
+
+```text
+Setup  ->  Build reels  ->  Schedule  ->  Out
+```
+
+| Step | Skill | What it does |
+|---|---|---|
+| **1. Setup** | [`shorts-setup`](.claude/skills/shorts-setup/SKILL.md) | Creates one workspace folder with everything in its place: `Footage` (raw recordings), `Library` (music, SFX, stickers, logos, clips), `Ready` (finished, with `Scheduled` and `On trial` inside), `Posted` (with an index of what is live and where), `Archive`, `References`. Writes a README in it, your timezone and posting slots, and an `edit-notes.md` for your channel's rules. Adds the `shorts-flow` command to keep it tidy. |
+| **2. Build reels** | [`shorts-reels`](.claude/skills/shorts-reels/SKILL.md) | Paste a reel URL and it studies it (download, contact sheet, transcript, sound) and writes the brief to remake it with your footage. Or ask for "10 reels": it plans them with you, builds **list reels** (one clip, cards that land on the beat of a song) and **one-line text reels**, and exports each into `Ready/` with captions for Instagram, TikTok and YouTube. |
+| **3. Schedule** | [`shorts-schedule`](.claude/skills/shorts-schedule/SKILL.md) | A small queue on **your own AWS account** (S3 + EventBridge Scheduler + Lambda, about $0 a month) posts Instagram Reels and Trial Reels at the time you chose, with the laptop and phone off. It fills your free posting slots, shows you the table, and queues only after you say yes. YouTube (`publish_at`) and TikTok (Studio) are covered in the skill. |
+| **4. Out** | `shorts-flow posted` | Moves the folder to `Posted/YYYY-MM/` and adds it to `Posted/index.md` with the date, the platforms and the link. |
+
+```text
+> Set up my Shorts workspace in ~/Videos/Shorts. I'm in Lisbon.
+> Remake https://www.instagram.com/reel/... with my footage.
+> Build 10 reels from my footage this month, tech facts and founder humour.
+> Schedule the ready ones in my free slots.
+```
+
+**Every reel is a Shorts project, not just a flat mp4.** The skill turns footage, timed cards, text and a song into the same project format the editor uses (`reellib.py`), then exports it with the normal exporter. Build 10, open the one you want to hand-tune in the app (`build_reel.py spec.json --app`), move a card, swap the song, export. The beat tracker (`beats.py`, numpy only) starts the song on a downbeat at a loud stretch and puts the hook, each card and the end on whole beats, and the build tells you how well they line up. A reel built this way matched a plain ffmpeg render frame for frame, at -14 LUFS.
+
+**It never posts on its own.** `plan` only shows the table; `add`, `plan --go` and `setup` run after your OK. Your AWS account, your Instagram token (stored encrypted in Parameter Store), your files. Nothing in the repo is specific to anyone: your folders, timezone and rules live in `~/.config/shorts-studio/`.
+
+<details>
+<summary>Setup and the commands</summary>
+
+<br>
+
+- Run the setup from Claude Code in this folder (it asks where the workspace goes and your timezone), or directly: `python3 .claude/skills/shorts-setup/scripts/setup_workspace.py ~/Videos/Shorts --timezone Europe/Lisbon`. It prints a doctor table of what is missing (`ffmpeg`, `yt-dlp`, `aws`, `adb`, `bun`).
+- `shorts-flow status | tidy | stage | posted | archive`: keeps `Ready` honest. Moving a folder also repoints the Shorts project that exported it.
+- `remake.py <url>` (needs `yt-dlp`), `build_reel.py spec.json ...` (spec formats in [`references/specs.md`](.claude/skills/shorts-reels/references/specs.md)), `reelkit.py` (text, card and quote PNGs, beat plan, song download, check sheet).
+- `shortsq.py doctor | policy | setup | push-token | plan | add | slots | list | cancel` (needs the AWS CLI and an Instagram professional account with a long-lived token; the skill walks through both).
+- The reels are built on a throwaway Shorts instance (:7378), so your app and projects are untouched.
 
 </details>
 
@@ -122,6 +163,7 @@ So I built my own: the editing flow I liked in CapCut, running natively on Linux
 - **Transcript editing:** delete words to cut them, fix misheard words, highlight words for captions.
 - One-click **Remove silences**, **Cut retakes** (false starts), **Cut fillers** (um, uh) and **Punch-in** (alternating zoom on cuts).
 - **[Claude Code skill](#or-let-claude-edit-it)**: a full edit from one prompt, with breath-aware cuts that are checked by ear. It also edits YouTube videos and makes thumbnails.
+- **[The whole channel flow](#or-let-claude-run-the-whole-channel)**: set up your folders, remake any reel from its URL or build ten from your own footage, then queue them to post on your own AWS account.
 
 **Captions and graphics**
 - 8 caption styles (word highlight, box, one word, karaoke, stack…) with full control over font, colors, outline, shadow and animation. Drag them on the canvas.
@@ -256,7 +298,14 @@ server.py       stdlib HTTP server on 127.0.0.1: media registry, background work
 transcribe.py   Phonon-2 (or faster-whisper) on CPU + energy-based word boundary refinement
 vision.py       MediaPipe face tracking and person segmentation (CPU)
 .claude/skills/shorts-edit/
-                the Claude Code editing skill: cut planner, ear checks, project builder
+                the Claude Code editing skill: cut planner, ear checks, project builder,
+                reellib.py (reels as projects)
+.claude/skills/shorts-setup/
+                workspace folders + config + the shorts-flow command
+.claude/skills/shorts-reels/
+                remake from a URL, build list and text reels on the beat
+.claude/skills/shorts-schedule/
+                the AWS queue (S3 + EventBridge + Lambda) that posts Instagram Reels
 ```
 
 - **Preview and export match.** The same JavaScript draws captions and text in the preview and in the export. The browser renders the caption layer and the server composites it.

@@ -99,6 +99,10 @@ for f in anton/Anton-Regular bebasneue/BebasNeue-Regular bangers/Bangers-Regular
 done
 get_font Montserrat.ttf "$g/montserrat/Montserrat%5Bwght%5D.ttf"
 get_font Inter.ttf "$g/inter/Inter%5Bopsz,wght%5D.ttf"
+get_font InstrumentSerif-Regular.ttf "$g/instrumentserif/InstrumentSerif-Regular.ttf"
+get_font InstrumentSerif-Italic.ttf "$g/instrumentserif/InstrumentSerif-Italic.ttf"
+get_font Fraunces.ttf "$g/fraunces/Fraunces%5BSOFT,WONK,opsz,wght%5D.ttf"
+get_font TikTokSans.ttf "$g/tiktoksans/TikTokSans%5Bopsz,slnt,wdth,wght%5D.ttf"
 
 # ---- Web UI -------------------------------------------------------------------
 say "Building the web UI"

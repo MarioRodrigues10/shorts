@@ -217,6 +217,9 @@ Same pipeline, different decisions (tested on an 8-minute talking-head update):
 
 ## 5. Thumbnails (every video with a thumbnail: YouTube long-form, and Shorts covers when asked)
 
+**For YouTube long-form thumbnails use the `yt-thumbnail` skill** (concept layouts beyond face + words,
+clean cut-out, mobile check sheet). The tool below stays for quick face + words covers.
+
 Two steps, the user picks in between (run with `.venv-vision/bin/python`):
 ```
 thumbnail.py VIDEO OUT --text "2-3 WORDS" --text "..." [--sticker story.png] [--badge "SERIES LABEL|EP N" --badge-icon brand_icon.png]
@@ -248,6 +251,26 @@ thumbnail.py VIDEO OUT --final SECONDS "WORDS" [--sticker x.png] [--badge "..."]
 A table, theirs vs yours: length, words/min, audible breaths, cuts and median clip, what was
 cut and restored, captions, graphics, loudness, the listen.py worst joints. Name the 1-3 spots
 you want them to listen to and anything that needs their OK. Say where theirs is better.
+
+## Reels (no transcript: list reels, text cards, meme templates)
+
+`scripts/reellib.py` builds the same project format from pieces instead of a cut plan: footage on the main
+track (muted), canvas-sized transparent PNGs timed on beats (`image`), real text layers (`text`, `*emphasis*`
+and arched lines work), and a song on its own audio track (`music`). Why a project and not only an ffmpeg
+render: the reel opens in the Shorts app, so a card can be moved, a line retimed or the song swapped by hand,
+and it exports with the same `export.py`. Checked 2026-12-10 against a reel rendered with plain ffmpeg:
+same frames, same length, -14 LUFS (the project normalizes); the Shorts export is a higher bitrate file.
+
+```
+from reellib import Reel
+r = Reel("http://127.0.0.1:7378", "My list reel")
+r.footage(clip, start=8.0, dur=14.1); r.image("hook.png", 0, 2.4); r.image("card1.png", 2.4, 4.4)
+r.music("song.m4a", at=0, start=0, dur=14.1)          # start = seconds into the file
+pid, project = r.save()                                 # then export.py pid
+```
+Beat times (where cards change) come from the caller: a music plan that starts the song on a downbeat and
+puts card boundaries on beats makes a reel feel edited; the timing is just the `start`/`until` you pass.
+Test on the throwaway instance (`instance.sh start`, no media ids needed), never the live app.
 
 ## Gotchas
 
